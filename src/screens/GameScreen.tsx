@@ -418,7 +418,8 @@ export const GameScreen: React.FC<GameScreenProps> = ({
     <View style={styles.container}>
       {/* Top Header */}
       <View style={styles.topBar}>
-        <View style={styles.topBarIconsLeft}>
+        {/* Right side: Exit & Mute */}
+        <View style={styles.topBarGroup}>
           <TouchableOpacity accessibilityRole="button"
             style={[styles.topBarBtn, styles.topBarExitBtn]}
             onPress={handleQuitRequest}
@@ -433,14 +434,16 @@ export const GameScreen: React.FC<GameScreenProps> = ({
             activeOpacity={0.75}
           >
             <Text style={[styles.topBarSoundText, isMuted && { color: '#94A3B8' }]}>
-              {isMuted ? '🔇 مكتوم' : '🔊 صوت'}
+              {isMuted ? '🔇' : '🔊'}
             </Text>
           </TouchableOpacity>
         </View>
 
-        <Text style={styles.topBarTitle}>لوحة إدارة اللعبة</Text>
+        {/* Center: Title */}
+        <Text style={styles.topBarTitle} numberOfLines={1}>لوحة إدارة اللعبة</Text>
 
-        <View style={styles.topBarLeftArea}>
+        {/* Left side: Cards & Target */}
+        <View style={styles.topBarGroup}>
           <TouchableOpacity accessibilityRole="button"
             style={styles.contestantCardsTopBtn}
             onPress={() => {
@@ -1289,19 +1292,20 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: theme.spacing.lg,
-    paddingTop: theme.spacing.md,
-    paddingBottom: theme.spacing.sm,
+    paddingHorizontal: 10,
+    paddingTop: theme.spacing.sm,
+    paddingBottom: theme.spacing.xs,
+    minHeight: 46,
   },
-  topBarIconsLeft: {
+  topBarGroup: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 5,
   },
   topBarBtn: {
-    paddingHorizontal: 9,
-    paddingVertical: 5,
-    borderRadius: 10,
+    paddingHorizontal: 8,
+    paddingVertical: 4.5,
+    borderRadius: 8,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
@@ -1312,7 +1316,7 @@ const styles = StyleSheet.create({
   },
   topBarExitText: {
     color: '#EF4444',
-    fontSize: 11.5,
+    fontSize: 11,
     fontWeight: '800',
     writingDirection: 'rtl',
   },
@@ -1326,36 +1330,33 @@ const styles = StyleSheet.create({
   },
   topBarSoundText: {
     color: '#F59E0B',
-    fontSize: 11.5,
+    fontSize: 13,
     fontWeight: '800',
-    writingDirection: 'rtl',
   },
   topBarTitle: {
     color: theme.colors.textPrimary,
-    fontSize: 16,
+    fontSize: 13.5,
     fontWeight: 'bold',
     writingDirection: 'rtl',
-  },
-  topBarLeftArea: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
+    textAlign: 'center',
+    flexShrink: 1,
+    paddingHorizontal: 4,
   },
   contestantCardsTopBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
+    gap: 3,
     backgroundColor: 'rgba(245, 158, 11, 0.15)',
     borderWidth: 1,
     borderColor: '#F59E0B',
-    paddingHorizontal: 9,
-    paddingVertical: 5,
-    borderRadius: 12,
+    paddingHorizontal: 8,
+    paddingVertical: 4.5,
+    borderRadius: 8,
     position: 'relative',
   },
   contestantCardsTopBtnText: {
     color: '#F59E0B',
-    fontSize: 11.5,
+    fontSize: 11,
     fontWeight: '800',
     writingDirection: 'rtl',
   },
@@ -1370,15 +1371,15 @@ const styles = StyleSheet.create({
   },
   targetBadge: {
     backgroundColor: theme.colors.surfaceElevated,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 12,
+    paddingHorizontal: 8,
+    paddingVertical: 4.5,
+    borderRadius: 8,
     borderWidth: 1,
     borderColor: theme.colors.surfaceBorder,
   },
   targetBadgeText: {
     color: theme.colors.gold,
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: '700',
     writingDirection: 'rtl',
   },
