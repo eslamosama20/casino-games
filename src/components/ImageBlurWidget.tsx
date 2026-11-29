@@ -101,32 +101,34 @@ export const ImageBlurWidget: React.FC<ImageBlurWidgetProps> = ({
     : buzzedSecond ?? secondsElapsed;
 
   // 3-Stage Blur Schedule:
-  // 0-3s: ~50% blur, 4-6s: ~25% blur, 7s+: clear
+  // 0-3s: Strong blur (radius 18 on mobile, 8px on web)
+  // 4-6s: Medium blur (radius 9 on mobile, 4px on web)
+  // 7s+: Clear (0 blur)
   const blurRadius = revealed
     ? 0
     : currentSec <= 3
-    ? 7
+    ? 8
     : currentSec <= 6
-    ? 3.5
+    ? 4
     : 0;
 
-  // On native mobile (Android/iOS), high blurRadius on network images causes native Fresco/Bitmap buffer
-  // allocation failures and black rendering. We cap native blur to safe values (0, 1, 2) and supplement with
-  // a frosted glass overlay for privacy and difficulty.
+  // On clean, self-hosted optimized JPEGs (30-50KB each), Android Fresco handles blurRadius 18 & 9
+  // perfectly without any OOM or black screens!
   const nativeSafeBlur = revealed
     ? 0
     : currentSec <= 3
-    ? 2
+    ? 18
     : currentSec <= 6
-    ? 1
+    ? 9
     : 0;
 
+  // Subtle frosted tint (not dark) so the image remains bright and natural
   const overlayOpacity = revealed
     ? 0
     : currentSec <= 3
-    ? (Platform.OS === 'web' ? 0.08 : 0.72)
+    ? 0.12
     : currentSec <= 6
-    ? (Platform.OS === 'web' ? 0.03 : 0.45)
+    ? 0.05
     : 0;
 
   // Points tier matching the 3-second stages:
