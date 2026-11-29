@@ -41,10 +41,12 @@ export const ImageBlurWidget: React.FC<ImageBlurWidgetProps> = ({
 }) => {
   const [secondsElapsed, setSecondsElapsed] = useState<number>(0);
   const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [hasError, setHasError] = useState<boolean>(false);
   const pulseAnim = useRef(new Animated.Value(1)).current;
 
   useEffect(() => {
     setIsLoading(true);
+    setHasError(false);
   }, [imageUrl]);
 
   // Track real-time seconds elapsed with sync
@@ -99,7 +101,7 @@ export const ImageBlurWidget: React.FC<ImageBlurWidgetProps> = ({
     : buzzedSecond ?? secondsElapsed;
 
   // 3-Stage Blur Schedule:
-  // 0-3s: ~50% blur (7px), 4-6s: ~25% blur (3.5px), 7s+: clear (0px)
+  // 0-3s: ~50% blur, 4-6s: ~25% blur, 7s+: clear
   const blurRadius = revealed
     ? 0
     : currentSec <= 3
@@ -107,12 +109,24 @@ export const ImageBlurWidget: React.FC<ImageBlurWidgetProps> = ({
     : currentSec <= 6
     ? 3.5
     : 0;
+
+  // On native mobile (Android/iOS), high blurRadius on network images causes native Fresco/Bitmap buffer
+  // allocation failures and black rendering. We cap native blur to safe values (0, 1, 2) and supplement with
+  // a frosted glass overlay for privacy and difficulty.
+  const nativeSafeBlur = revealed
+    ? 0
+    : currentSec <= 3
+    ? 2
+    : currentSec <= 6
+    ? 1
+    : 0;
+
   const overlayOpacity = revealed
     ? 0
     : currentSec <= 3
-    ? 0.08
+    ? (Platform.OS === 'web' ? 0.08 : 0.72)
     : currentSec <= 6
-    ? 0.03
+    ? (Platform.OS === 'web' ? 0.03 : 0.45)
     : 0;
 
   // Points tier matching the 3-second stages:
@@ -171,10 +185,22 @@ export const ImageBlurWidget: React.FC<ImageBlurWidgetProps> = ({
               : null,
           ]}
           resizeMode="contain"
-          blurRadius={Platform.OS === 'web' ? 0 : Math.round(blurRadius)}
+          blurRadius={Platform.OS === 'web' ? 0 : nativeSafeBlur}
           onLoad={() => setIsLoading(false)}
-          onError={() => setIsLoading(false)}
+          onError={() => {
+            setIsLoading(false);
+            setHasError(true);
+          }}
         />
+
+        {hasError && (
+          <View style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center', padding: 16 }]}>
+            <Text style={{ fontSize: 28, marginBottom: 6 }}>⚽</Text>
+            <Text style={{ color: '#EF4444', fontSize: 13, fontWeight: '700', textAlign: 'center' }}>
+              تعذر تحميل الصورة
+            </Text>
+          </View>
+        )}
 
         {/* Dynamic Dark Vignette & Frosted Tint Overlay */}
         <View
