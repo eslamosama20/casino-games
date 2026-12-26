@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 import { theme } from '../constants/theme';
 import { soundManager } from '../services/soundService';
+import { buzzerService } from '../services/buzzerService';
 
 interface ImageBlurWidgetProps {
   imageUrl: string;
@@ -57,7 +58,7 @@ export const ImageBlurWidget: React.FC<ImageBlurWidgetProps> = ({
     }
 
     if (frozenAt && startedAt) {
-      const elapsed = Math.min(revealDuration, Math.max(1, Math.ceil((frozenAt - startedAt) / 1000)));
+      const elapsed = Math.min(revealDuration, Math.max(0, Math.floor((frozenAt - startedAt) / 1000)));
       setSecondsElapsed(elapsed);
       return;
     }
@@ -67,10 +68,16 @@ export const ImageBlurWidget: React.FC<ImageBlurWidgetProps> = ({
       return;
     }
 
-    const interval = setInterval(() => {
-      const now = Date.now();
+    const updateElapsed = () => {
+      const now = buzzerService.getServerNow();
       const elapsed = Math.min(revealDuration, Math.max(0, Math.floor((now - startedAt) / 1000)));
       setSecondsElapsed(elapsed);
+      return elapsed;
+    };
+
+    updateElapsed();
+    const interval = setInterval(() => {
+      const elapsed = updateElapsed();
       if (elapsed >= revealDuration) {
         clearInterval(interval);
       }
@@ -218,7 +225,7 @@ export const ImageBlurWidget: React.FC<ImageBlurWidgetProps> = ({
           <Animated.View style={[styles.frozenBanner, { transform: [{ scale: pulseAnim }] }]}>
             <Text style={{ fontSize: 16, marginRight: 4 }}>⏸️</Text>
             <Text style={styles.frozenBannerText}>
-              تم التجميد! {buzzedByName ? `${buzzedByName} داس في ثانية ${currentSec}` : `في الثانية ${currentSec}`}
+              تم التجميد في الثانية {currentSec}
             </Text>
           </Animated.View>
         )}

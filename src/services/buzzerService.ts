@@ -40,6 +40,8 @@ interface FirebaseRoomData {
   seenQuestionIds?: Record<string, boolean>;
   usedCardPlayerIds?: Record<string, string>;
   usedCardIds?: Record<string, boolean>;
+  cardsPerPlayer?: number;
+  playerCardUses?: Record<string, number>;
   activeCardEvent?: {
     cardId: string;
     playedBy: { id: string; name: string };
@@ -90,6 +92,8 @@ function normalizeRoom(raw: FirebaseRoomData): LiveBuzzerRoom {
       : [],
     usedCardPlayerIds: raw.usedCardPlayerIds || {},
     usedCardIds: raw.usedCardIds || {},
+    cardsPerPlayer: raw.cardsPerPlayer || 1,
+    playerCardUses: raw.playerCardUses || {},
     activeCardEvent: raw.activeCardEvent || null,
     currentMedia: raw.currentMedia || null,
   };
@@ -112,7 +116,30 @@ class BuzzerService {
   private kickedListeners = new Set<SimpleListener>();
   private cardPlayedListeners = new Set<(event: ActiveCardEvent) => void>();
 
+  private serverTimeOffset = 0;
+  private offsetSubscribed = false;
+
+  private ensureServerTimeOffset() {
+    if (this.offsetSubscribed) return;
+    try {
+      const db = getDb();
+      this.offsetSubscribed = true;
+      onValue(ref(db, '.info/serverTimeOffset'), (snap) => {
+        const val = snap.val();
+        if (typeof val === 'number') {
+          this.serverTimeOffset = val;
+        }
+      });
+    } catch {}
+  }
+
+  getServerNow(): number {
+    this.ensureServerTimeOffset();
+    return Date.now() + this.serverTimeOffset;
+  }
+
   private subscribeToRoom(code: string) {
+    this.ensureServerTimeOffset();
     if (this.unsubRoom) {
       this.unsubRoom();
       this.unsubRoom = null;
@@ -329,12 +356,20 @@ class BuzzerService {
         lockedOutPlayerIds: null,
         currentOptions: null,
         winner: null,
+        lastScoreEvent: null,
+        usedCardPlayerIds: null,
+        usedCardIds: null,
+        cardsPerPlayer: 1,
+        playerCardUses: null,
+        activeCardEvent: null,
+        currentMedia: null,
         lastActivity: Date.now(),
       };
       if (targetScore) updates.targetScore = targetScore;
       if (raw.players) {
         Object.keys(raw.players).forEach((pid) => {
           updates[`players/${pid}/score`] = 0;
+          updates[`players/${pid}/usedCardId`] = null;
         });
       }
       await update(roomRef, updates);
@@ -344,18 +379,28 @@ class BuzzerService {
   async openBuzzer(code: string, resetLockouts = false, clearOptions = false) {
     try {
       const db = getDb();
-      const updates: Record<string, any> = {
-        buzzerState: 'open',
-        buzzedBy: null,
-        lastActivity: Date.now(),
-      };
-      if (resetLockouts) {
-        updates.lockedOutPlayerIds = null;
-      }
-      if (clearOptions) {
-        updates.currentOptions = null;
-      }
-      await update(ref(db, `rooms/${code}`), updates);
+      const roomRef = ref(db, `rooms/${code}`);
+      await runTransaction(roomRef, (current: FirebaseRoomData | null) => {
+        if (current === null) return null;
+        const now = this.getServerNow();
+        current.buzzerState = 'open';
+        current.buzzedBy = null;
+        current.lastActivity = now;
+        if (resetLockouts) {
+          current.lockedOutPlayerIds = {};
+        }
+        if (clearOptions) {
+          current.currentOptions = null;
+        }
+        if (current.currentMedia && current.currentMedia.frozenAt && !current.currentMedia.revealed) {
+          const frozenDuration = Math.max(0, now - current.currentMedia.frozenAt);
+          current.currentMedia.startedAt = current.currentMedia.startedAt + frozenDuration;
+          current.currentMedia.frozenAt = null;
+          current.currentMedia.buzzedSecond = null;
+          current.currentMedia.pointsValue = null;
+        }
+        return current;
+      });
     } catch {}
   }
 
@@ -392,7 +437,7 @@ class BuzzerService {
           const player = current.players?.[playerId];
           if (!player) return undefined;
 
-          const now = Date.now();
+          const now = this.getServerNow();
           current.buzzerState = 'buzzed';
           current.buzzedBy = {
             playerId: player.id,
@@ -400,12 +445,12 @@ class BuzzerService {
             timestamp: now,
           };
 
-          // If media (e.g. image blur) is active, freeze it at this exact millisecond!
+          // If media (e.g. image blur) is active, freeze it at this exact second!
           if (current.currentMedia && !current.currentMedia.frozenAt && !current.currentMedia.revealed) {
             const duration = current.currentMedia.revealDuration || 10;
             const elapsedSec = Math.min(
               duration,
-              Math.max(1, Math.ceil((now - current.currentMedia.startedAt) / 1000))
+              Math.max(0, Math.floor((now - current.currentMedia.startedAt) / 1000))
             );
             const points = elapsedSec <= 3 ? 3 : elapsedSec <= 6 ? 2 : 1;
             current.currentMedia.frozenAt = now;
@@ -468,7 +513,7 @@ class BuzzerService {
         } else if (delta < 0) {
           // Penalty: if media was frozen, unfreeze blur and resume timer for other players!
           if (current.currentMedia && current.currentMedia.frozenAt && !current.currentMedia.revealed) {
-            const frozenDuration = Date.now() - current.currentMedia.frozenAt;
+            const frozenDuration = Math.max(0, this.getServerNow() - current.currentMedia.frozenAt);
             current.currentMedia.startedAt = current.currentMedia.startedAt + frozenDuration;
             current.currentMedia.frozenAt = null;
             current.currentMedia.buzzedSecond = null;
@@ -563,12 +608,13 @@ class BuzzerService {
         if (!current.players || !current.players[playerId]) return undefined;
 
         const player = current.players[playerId];
-        // Enforce 1 card per player rule!
-        if (
-          player.usedCardId ||
-          (current.usedCardPlayerIds && current.usedCardPlayerIds[playerId])
-        ) {
-          return undefined; // Already used
+        const maxCards = current.cardsPerPlayer || 1;
+        const usedCount =
+          current.playerCardUses?.[playerId] ??
+          (player.usedCardId || (current.usedCardPlayerIds && current.usedCardPlayerIds[playerId]) ? 1 : 0);
+
+        if (usedCount >= maxCards) {
+          return undefined; // Already used all allowed cards
         }
 
         const usedMap = current.usedCardIds || {};
@@ -579,6 +625,9 @@ class BuzzerService {
 
         current.usedCardPlayerIds = current.usedCardPlayerIds || {};
         current.usedCardPlayerIds[playerId] = chosenCardId;
+
+        current.playerCardUses = current.playerCardUses || {};
+        current.playerCardUses[playerId] = usedCount + 1;
 
         current.usedCardIds = current.usedCardIds || {};
         current.usedCardIds[chosenCardId] = true;
@@ -598,12 +647,68 @@ class BuzzerService {
       });
 
       if (!txResult.committed || !chosenCardId) {
-        return { ok: false, error: 'لقد استخدمت كارتك بالفعل في هذا الجيم!' };
+        return { ok: false, error: 'لقد استهلكت كل كروتك المتاحة في هذا الجيم!' };
       }
 
       return { ok: true, cardId: chosenCardId };
     } catch (e: any) {
       return { ok: false, error: 'تعذر سحب الكارت، حاول مرة أخرى' };
+    }
+  }
+
+  async grantExtraCardsToAll(code: string, delta = 1): Promise<{ ok: boolean; cardsPerPlayer?: number }> {
+    try {
+      const db = getDb();
+      const roomRef = ref(db, `rooms/${code}`);
+      let newLimit = 1;
+      const txResult = await runTransaction(roomRef, (current: FirebaseRoomData | null) => {
+        if (current === null) return null;
+        newLimit = Math.max(1, (current.cardsPerPlayer || 1) + delta);
+        current.cardsPerPlayer = newLimit;
+        current.lastActivity = Date.now();
+        return current;
+      });
+      return { ok: Boolean(txResult.committed), cardsPerPlayer: newLimit };
+    } catch {
+      return { ok: false };
+    }
+  }
+
+  async distributeRandomCards(code: string): Promise<{ ok: boolean }> {
+    try {
+      const db = getDb();
+      const roomRef = ref(db, `rooms/${code}`);
+      const txResult = await runTransaction(roomRef, (current: FirebaseRoomData | null) => {
+        if (current === null || !current.players) return current;
+        const playerIds = Object.keys(current.players);
+        if (playerIds.length === 0) return current;
+
+        // Shuffle POWER_CARDS for fair random distribution
+        const shuffled = [...POWER_CARDS.map((c) => c.id)];
+        for (let i = shuffled.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+        }
+
+        current.usedCardPlayerIds = current.usedCardPlayerIds || {};
+        current.usedCardIds = current.usedCardIds || {};
+        current.playerCardUses = current.playerCardUses || {};
+
+        playerIds.forEach((pid, idx) => {
+          const cardId = shuffled[idx % shuffled.length];
+          current.players![pid].usedCardId = cardId;
+          current.usedCardPlayerIds![pid] = cardId;
+          current.usedCardIds![cardId] = true;
+          const prevUses = current.playerCardUses![pid] || 0;
+          current.playerCardUses![pid] = Math.max(1, prevUses);
+        });
+
+        current.lastActivity = Date.now();
+        return current;
+      });
+      return { ok: Boolean(txResult.committed) };
+    } catch {
+      return { ok: false };
     }
   }
 

@@ -313,10 +313,15 @@ export const BuzzerPlayerScreen: React.FC<BuzzerPlayerScreenProps> = ({
   const isMyBuzz = room.buzzerState === 'buzzed' && room.buzzedBy?.playerId === playerId;
   const maxScore = Math.max(0, ...room.players.map((p) => p.score));
 
-  const hasUsedCard = Boolean(
-    room.usedCardPlayerIds?.[playerId] ||
+  const maxCardsPerPlayer = room.cardsPerPlayer || 1;
+  const usedCardsCount =
+    room.playerCardUses?.[playerId] ??
+    (room.usedCardPlayerIds?.[playerId] ||
     room.players.find((p) => p.id === playerId)?.usedCardId
-  );
+      ? 1
+      : 0);
+  const remainingCards = Math.max(0, maxCardsPerPlayer - usedCardsCount);
+  const hasUsedCard = remainingCards <= 0;
 
   const handlePlayPowerCard = async () => {
     if (hasUsedCard || isDrawingCard || room.status !== 'playing') return;
@@ -456,7 +461,7 @@ export const BuzzerPlayerScreen: React.FC<BuzzerPlayerScreenProps> = ({
       >
         <Text style={styles.playerGreeting}>مرحباً {playerName} 👋</Text>
 
-        {/* Real-time Interactive Media for Contestants (Image Blur / Audio Mystery) */}
+        {/* Real-time Interactive Media for Contestants (Image Blur / Emoji Movies) */}
         {room.currentMedia?.type === 'image_blur' && (
           <ImageBlurWidget
             imageUrl={room.currentMedia.url}
@@ -470,6 +475,18 @@ export const BuzzerPlayerScreen: React.FC<BuzzerPlayerScreenProps> = ({
             buzzedByName={room.buzzedBy?.name}
             isHost={false}
           />
+        )}
+
+        {room.currentMedia?.type === 'emoji_prompt' && (
+          <View style={styles.emojiPromptCard}>
+            <Text style={styles.emojiPromptBadge}>🎬 خمن الفيلم المصري بالإيموجي</Text>
+            <Text style={styles.emojiPromptText}>{room.currentMedia.url}</Text>
+            {room.currentMedia.revealed && room.currentMedia.title && (
+              <View style={styles.emojiRevealedBadge}>
+                <Text style={styles.emojiRevealedText}>🏆 {room.currentMedia.title}</Text>
+              </View>
+            )}
+          </View>
         )}
 
         <Animated.View
@@ -519,9 +536,11 @@ export const BuzzerPlayerScreen: React.FC<BuzzerPlayerScreenProps> = ({
               ]}
             >
               {hasUsedCard
-                ? 'تم استخدام كارتك في هذا الجيم 🔒'
+                ? `تم استهلاك كروتك (${usedCardsCount}/${maxCardsPerPlayer}) 🔒`
                 : isDrawingCard
                 ? 'جاري سحب كارت الحظ... ⏳'
+                : maxCardsPerPlayer > 1
+                ? `اسحب وفعّل كارت الحظ! 🃏 (متبقي ${remainingCards})`
                 : 'اسحب وفعّل كارت الحظ! 🃏 (مرة واحدة)'}
             </Text>
           </TouchableOpacity>
@@ -1033,5 +1052,47 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontWeight: '900',
     fontSize: 14,
+  },
+  emojiPromptCard: {
+    width: '100%',
+    backgroundColor: 'rgba(225, 29, 72, 0.12)',
+    borderRadius: 20,
+    borderWidth: 1.5,
+    borderColor: '#E11D48',
+    paddingVertical: 16,
+    paddingHorizontal: 14,
+    marginBottom: 16,
+    alignItems: 'center',
+  },
+  emojiPromptBadge: {
+    color: '#FDA4AF',
+    fontSize: 12,
+    fontWeight: '800',
+    marginBottom: 10,
+    writingDirection: 'rtl',
+  },
+  emojiPromptText: {
+    color: '#FFFFFF',
+    fontSize: 28,
+    fontWeight: '800',
+    textAlign: 'center',
+    lineHeight: 40,
+    writingDirection: 'rtl',
+  },
+  emojiRevealedBadge: {
+    marginTop: 12,
+    backgroundColor: 'rgba(16, 185, 129, 0.2)',
+    borderWidth: 1,
+    borderColor: '#10B981',
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+  },
+  emojiRevealedText: {
+    color: '#6EE7B7',
+    fontSize: 15,
+    fontWeight: '900',
+    textAlign: 'center',
+    writingDirection: 'rtl',
   },
 });

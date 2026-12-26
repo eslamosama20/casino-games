@@ -18,6 +18,8 @@ export const CATEGORY_EMOJIS: Record<string, string> = {
   egyptian_singers: '🎤',
   image_blur: '🔍',
   audio_mystery: '🎭',
+  religious: '🕌',
+  football_careers: '🏃‍♂️',
 };
 
 export const POWER_CARD_EMOJIS: Record<string, string> = {

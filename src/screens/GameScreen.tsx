@@ -67,6 +67,8 @@ export const GameScreen: React.FC<GameScreenProps> = ({
   const [chosenCategoryFilter, setChosenCategoryFilter] = useState<string | null>(null);
   const [categoryCounts, setCategoryCounts] = useState<Record<string, number>>({});
   const [roomMedia, setRoomMedia] = useState<RoomMediaState | null>(null);
+  const [cardsPerPlayer, setCardsPerPlayer] = useState<number>(1);
+  const [playerCardUses, setPlayerCardUses] = useState<Record<string, number>>({});
   const [loading, setLoading] = useState<boolean>(true);
   const [isMuted, setIsMuted] = useState<boolean>(soundManager.isMuted());
 
@@ -118,14 +120,15 @@ export const GameScreen: React.FC<GameScreenProps> = ({
     setShowHint(false);
     setShowOptions(false);
 
-    // Broadcast or setup interactive media state if question is image_blur or audio_clip
-    if (eligibleQuestions[0]?.mediaType) {
+    // Broadcast or setup interactive media state if question is image_blur, audio_clip, or emoji_movies
+    const firstQ = eligibleQuestions[0];
+    if (firstQ?.mediaType || firstQ?.categoryId === 'emoji_movies') {
       const initMedia: RoomMediaState = {
-        type: eligibleQuestions[0].mediaType,
-        url: eligibleQuestions[0].mediaUrl || '',
-        title: eligibleQuestions[0].mediaTitle || eligibleQuestions[0].question,
-        revealDuration: eligibleQuestions[0].revealDuration || 10,
-        startedAt: Date.now(),
+        type: firstQ.mediaType || 'emoji_prompt',
+        url: firstQ.mediaType ? (firstQ.mediaUrl || '') : firstQ.question,
+        title: firstQ.mediaType ? (firstQ.mediaTitle || firstQ.question) : firstQ.answer,
+        revealDuration: firstQ.revealDuration || 10,
+        startedAt: buzzerService.getServerNow(),
         frozenAt: null,
         revealed: false,
         buzzedSecond: null,
@@ -214,6 +217,8 @@ export const GameScreen: React.FC<GameScreenProps> = ({
       setBuzzerState(room.buzzerState);
       setBuzzedBy(room.buzzedBy ? { playerId: room.buzzedBy.playerId, name: room.buzzedBy.name } : null);
       setRoomMedia(room.currentMedia || null);
+      setCardsPerPlayer(room.cardsPerPlayer || 1);
+      setPlayerCardUses(room.playerCardUses || {});
       if (room.players && room.players.length > 0) {
         setPlayers(room.players);
       }
@@ -325,14 +330,14 @@ export const GameScreen: React.FC<GameScreenProps> = ({
       sessionShownRef.current.add(nextQ.id);
       setCurrentIndex((prev) => prev + 1);
 
-      // Broadcast or setup interactive media state if question is image_blur or audio_clip
-      if (nextQ.mediaType) {
+      // Broadcast or setup interactive media state if question is image_blur, audio_clip, or emoji_movies
+      if (nextQ.mediaType || nextQ.categoryId === 'emoji_movies') {
         const newMedia: RoomMediaState = {
-          type: nextQ.mediaType,
-          url: nextQ.mediaUrl || '',
-          title: nextQ.mediaTitle || nextQ.question,
+          type: nextQ.mediaType || 'emoji_prompt',
+          url: nextQ.mediaType ? (nextQ.mediaUrl || '') : nextQ.question,
+          title: nextQ.mediaType ? (nextQ.mediaTitle || nextQ.question) : nextQ.answer,
           revealDuration: nextQ.revealDuration || 10,
-          startedAt: Date.now(),
+          startedAt: buzzerService.getServerNow(),
           frozenAt: null,
           revealed: false,
           buzzedSecond: null,
@@ -1194,15 +1199,49 @@ export const GameScreen: React.FC<GameScreenProps> = ({
             </View>
 
             <ScrollView style={{ maxHeight: 420 }} showsVerticalScrollIndicator={false}>
+              {liveRoomCode && (
+                <View style={styles.hostCardActionsBox}>
+                  <Text style={styles.hostCardLimitText}>
+                    🎟️ الكروت المسموحة لكل متسابق: {cardsPerPlayer}
+                  </Text>
+                  <View style={styles.hostCardBtnsRow}>
+                    <TouchableOpacity accessibilityRole="button"
+                      style={styles.hostAddCardBtn}
+                      onPress={async () => {
+                        soundManager.playChipClick();
+                        await buzzerService.grantExtraCardsToAll(liveRoomCode, 1);
+                      }}
+                      activeOpacity={0.85}
+                    >
+                      <Text style={styles.hostAddCardBtnText}>➕ +1 كارت للجميع</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity accessibilityRole="button"
+                      style={styles.hostDistributeBtn}
+                      onPress={async () => {
+                        soundManager.playPoint();
+                        await buzzerService.distributeRandomCards(liveRoomCode);
+                      }}
+                      activeOpacity={0.85}
+                    >
+                      <Text style={styles.hostDistributeBtnText}>🎲 توزيع عشوائي</Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              )}
+
               <Text style={styles.cardsSectionTitle}>حالة كروت المتسابقين في الجيم:</Text>
 
               {players.map((p) => {
                 const cId = p.usedCardId;
                 const pCard = cId ? getPowerCardById(cId) : undefined;
+                const usedCount = playerCardUses[p.id] ?? (cId ? 1 : 0);
+                const remaining = Math.max(0, cardsPerPlayer - usedCount);
                 return (
                   <View key={p.id} style={styles.playerCardRowItem}>
                     <View style={styles.playerCardRowInfo}>
-                      <Text style={styles.playerCardRowName}>{p.name}</Text>
+                      <Text style={styles.playerCardRowName}>
+                        {p.name} {cardsPerPlayer > 1 ? `(${remaining} متبقي)` : ''}
+                      </Text>
                       {pCard ? (
                         <View style={[styles.cardTagSmall, { backgroundColor: `${pCard.color}25`, borderColor: pCard.color }]}>
                           <Text style={{ fontSize: 12, marginRight: 4 }}>{getPowerCardEmoji(pCard.id)}</Text>
@@ -2335,5 +2374,51 @@ const styles = StyleSheet.create({
     color: '#94A3B8',
     marginTop: 2,
     textAlign: 'center',
+  },
+  hostCardActionsBox: {
+    backgroundColor: 'rgba(245, 158, 11, 0.1)',
+    borderWidth: 1,
+    borderColor: 'rgba(245, 158, 11, 0.35)',
+    borderRadius: 14,
+    padding: 12,
+    marginBottom: 14,
+  },
+  hostCardLimitText: {
+    color: '#FBBF24',
+    fontSize: 13,
+    fontWeight: '900',
+    textAlign: 'center',
+    marginBottom: 10,
+    writingDirection: 'rtl',
+  },
+  hostCardBtnsRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  hostAddCardBtn: {
+    flex: 1,
+    backgroundColor: '#10B981',
+    paddingVertical: 10,
+    borderRadius: 10,
+    alignItems: 'center',
+  },
+  hostAddCardBtnText: {
+    color: '#FFFFFF',
+    fontSize: 12.5,
+    fontWeight: '900',
+    writingDirection: 'rtl',
+  },
+  hostDistributeBtn: {
+    flex: 1,
+    backgroundColor: '#8B5CF6',
+    paddingVertical: 10,
+    borderRadius: 10,
+    alignItems: 'center',
+  },
+  hostDistributeBtnText: {
+    color: '#FFFFFF',
+    fontSize: 12.5,
+    fontWeight: '900',
+    writingDirection: 'rtl',
   },
 });

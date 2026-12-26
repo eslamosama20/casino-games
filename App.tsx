@@ -90,7 +90,7 @@ export default function App() {
   const handleHostProceedToCategories = (room: LiveBuzzerRoom) => {
     setLiveRoom(room);
     setTargetScore(room.targetScore);
-    setPlayers(room.players.map((p) => ({ ...p, score: 0 })));
+    setPlayers(room.players.map((p) => ({ ...p, score: 0, usedCardId: undefined })));
     setCurrentScreen('categories');
   };
 
@@ -105,7 +105,7 @@ export default function App() {
   // Start game with selected categories
   const handleStartGame = (categoryIds: string[]) => {
     setSelectedCategoryIds(categoryIds);
-    setPlayers((prev) => prev.map((p) => ({ ...p, score: 0 })));
+    setPlayers((prev) => prev.map((p) => ({ ...p, score: 0, usedCardId: undefined })));
     if (liveRoom) {
       buzzerService.startGame(liveRoom.code, targetScore);
     }
@@ -121,7 +121,7 @@ export default function App() {
 
   // Play again with same players (resets score, goes to category selection)
   const handleNewGameSamePlayers = () => {
-    setPlayers((prev) => prev.map((p) => ({ ...p, score: 0 })));
+    setPlayers((prev) => prev.map((p) => ({ ...p, score: 0, usedCardId: undefined })));
     setCurrentScreen('categories');
   };
 

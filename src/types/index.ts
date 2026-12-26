@@ -1,5 +1,5 @@
 export type DifficultyLevel = 'easy' | 'medium' | 'hard';
-export type QuestionMediaType = 'image_blur' | 'audio_clip';
+export type QuestionMediaType = 'image_blur' | 'audio_clip' | 'emoji_prompt';
 
 export interface RoomMediaState {
   type: QuestionMediaType;
@@ -79,6 +79,8 @@ export interface LiveBuzzerRoom {
   seenQuestionIds?: string[];
   usedCardPlayerIds?: Record<string, string>;
   usedCardIds?: Record<string, boolean>;
+  cardsPerPlayer?: number;
+  playerCardUses?: Record<string, number>;
   activeCardEvent?: ActiveCardEvent | null;
   currentMedia?: RoomMediaState | null;
 }
